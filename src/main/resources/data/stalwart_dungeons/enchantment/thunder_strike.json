@@ -1,0 +1,21 @@
+{
+  "description": {
+    "translate": "enchantment.stalwart_dungeons.thunder_strike"
+  },
+  "supported_items": "#stalwart_dungeons:hammers",
+  "weight": 2,
+  "max_level": 3,
+  "min_cost": {
+    "base": 11,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 16,
+    "per_level_above_first": 10
+  },
+  "anvil_cost": 4,
+  "slots": [
+    "mainhand"
+  ],
+  "effects": {}
+}
