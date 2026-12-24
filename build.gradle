@@ -106,3 +106,18 @@ tasks.withType(JavaCompile).configureEach {
     options.release = 25
     options.encoding = 'UTF-8'
 }
+
+
+// 正式包只带规则和启动入口，原包匹配及资源访问由玩家安装的 HPSlib 提供。
+def hpsSdk = file(providers.gradleProperty('hpslibDir').orElse('../../../../HPSlib/2612-neoforge-HPSlib').get())
+def hpsJar = file(findProperty('hpslibJar') ?: new File(hpsSdk, "build/libs/hpslib-${project.minecraft_version}-neoforge-1.11.1.jar"))
+if (!hpsJar.isFile()) throw new GradleException('请用 -PhpslibJar 指定对应 NeoForge 版本的 HPSlib 1.11.1 或兼容版本')
+dependencies { compileOnly files(hpsJar) }
+apply from: new File(hpsSdk, 'dependency-bootstrap.gradle')
+hpsModExclusion(
+        target: 'stalwart_dungeons',
+        legacyForge: true,
+        marker: 'net/mcreator/stalwartdungeons/StalwartDungeonsMod.class',
+        requiredFile: 'stalwart-dungeons-1.20.1-1.2.8.jar',
+        sha256: 'c0b967220e751629da248151a30d8d21f9cf3afc6c92da0aa8bd838a05f8fd7a'
+)

@@ -2,7 +2,6 @@ package com.hp.stalwartcompat;
 
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.Map;
 import net.minecraft.server.packs.PackType;
 import net.neoforged.bus.api.IEventBus;
@@ -18,7 +17,6 @@ import net.neoforged.neoforge.event.AddPackFindersEvent;
 @Mod(StalwartDungeonsModernCompat.MOD_ID)
 public final class StalwartDungeonsModernCompat {
     public static final String MOD_ID = "stalwart_dungeons_modern_compat";
-    private static volatile Path verifiedArchive;
 
     public StalwartDungeonsModernCompat(IEventBus bus, ModContainer container) {
         if (ModList.get().isLoaded(Catalog.NS)) {
@@ -29,9 +27,9 @@ public final class StalwartDungeonsModernCompat {
         Map<String, byte[]> original;
         var meshes = new java.util.HashMap<String, LocalGeometry.Mesh>();
         try {
-            original = OriginalArchive.read(mods, client, meshes);
+            original = StalwartResources.read(mods, client, meshes);
         } catch (IOException e) {
-            throw new IllegalStateException("Install one unmodified mods/" + OriginalArchive.NAME
+            throw new IllegalStateException("Install one unmodified mods/" + StalwartResources.NAME
                     + " (CurseForge file 4703671) on both sides. 请在双端 mods 根目录放置唯一一份指定原包。"
                     + " " + e.getMessage(), e);
         }
@@ -46,13 +44,7 @@ public final class StalwartDungeonsModernCompat {
         var data = Conversion.data(original);
         bus.addListener((AddPackFindersEvent event) ->
                 LocalPack.install(event, event.getPackType() == PackType.SERVER_DATA ? data : assets));
-        verifiedArchive = mods.resolve(OriginalArchive.NAME).toAbsolutePath().normalize();
         LogUtils.getLogger().info("Stalwart Dungeons 1.2.8 verified for local resources only. Assets: {}, data: {}",
                 assets.values().stream().mapToInt(Map::size).sum(), data.values().stream().mapToInt(Map::size).sum());
-    }
-
-    public static boolean isOriginal(Path path) {
-        Path original = verifiedArchive;
-        return original != null && path != null && original.equals(path.toAbsolutePath().normalize());
     }
 }
