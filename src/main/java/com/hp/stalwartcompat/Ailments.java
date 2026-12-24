@@ -11,12 +11,12 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
+
 import net.minecraft.world.effect.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableItemProjectile;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.level.Level;
@@ -40,7 +40,7 @@ public final class Ailments {
     static final DeferredHolder<MobEffect, MobEffect> SPORE = EFFECTS.register("spore",
             () -> new MobEffect(MobEffectCategory.HARMFUL, 0x8D1B35) {
                 @Override public boolean shouldApplyEffectTickThisTick(int duration, int amplifier) { return true; }
-                @Override public boolean applyEffectTick(LivingEntity victim, int amplifier) {
+                @Override public boolean applyEffectTick(ServerLevel effectLevel, LivingEntity victim, int amplifier) {
                     if (victim.level() instanceof ServerLevel server && susceptible(victim) && !victim.isInWater()) {
                         if (victim.tickCount % 4 == 0) server.sendParticles(SPORE_DUST.get(), victim.getX(), victim.getY() + 0.5,
                                 victim.getZ(), 3, 0.1, 0.1, 0.1, 0);
@@ -52,7 +52,7 @@ public final class Ailments {
     static final DeferredHolder<MobEffect, MobEffect> BURNING = EFFECTS.register("burning",
             () -> new MobEffect(MobEffectCategory.HARMFUL, 0x28C7CD) {
                 @Override public boolean shouldApplyEffectTickThisTick(int duration, int amplifier) { return true; }
-                @Override public boolean applyEffectTick(LivingEntity victim, int amplifier) {
+                @Override public boolean applyEffectTick(ServerLevel effectLevel, LivingEntity victim, int amplifier) {
                     if (victim.level() instanceof ServerLevel server && !victim.fireImmune() && victim.getRandom().nextFloat() < 0.01F) {
                         victim.hurt(server.damageSources().inFire(), 1);
                         server.sendParticles(ANCIENT_FLAME.get(), victim.getX(), victim.getY()+0.5,
@@ -79,7 +79,7 @@ public final class Ailments {
     private static boolean warted(LivingEntity target) {
         for (var slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
             var item = target.getItemBySlot(slot);
-            if (item.isEmpty() || !item.getItemHolder().unwrapKey().orElseThrow().location().toString()
+            if (item.isEmpty() || !item.typeHolder().unwrapKey().orElseThrow().identifier().toString()
                     .startsWith("stalwart_dungeons:warted_tungsten_")) return false;
         }
         return true;
@@ -92,9 +92,9 @@ public final class Ailments {
                 || !susceptible(target) || target.getMaxHealth() > 100 || target.isPassenger() || target.isInWater()) return;
         if (!server.getEntitiesOfClass(Cocoon.class, target.getBoundingBox().inflate(0.1), Entity::isAlive).isEmpty()) return;
         Cocoon cocoon = new Cocoon(Inhabitants.COCOON.get(), server);
-        cocoon.moveTo(target.getX(), target.getY(), target.getZ(), target.getYRot(), 0);
+        cocoon.snapTo(target.getX(), target.getY(), target.getZ(), target.getYRot(), 0);
         if (!server.addFreshEntity(cocoon)) return;
-        if (!target.startRiding(cocoon, true)) cocoon.discard();
+        if (!target.startRiding(cocoon, true, true)) cocoon.discard();
         else server.playSound(null, target.blockPosition(), SoundEvents.WART_BLOCK_PLACE, SoundSource.NEUTRAL, 1, 1);
     }
 
@@ -103,8 +103,8 @@ public final class Ailments {
             super(type, level);
             setPersistenceRequired();
         }
-        @Override public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float damage) {
-            return !Inhabitants.immune(this, source) && super.hurt(source, damage);
+        @Override public boolean hurtServer(net.minecraft.server.level.ServerLevel damageLevel, net.minecraft.world.damagesource.DamageSource source, float damage) {
+            return !Inhabitants.immune(this, source) && super.hurtServer(damageLevel, source, damage);
         }
         @Override public void die(net.minecraft.world.damagesource.DamageSource source) {
             if (dead || isRemoved()) return;
@@ -125,7 +125,7 @@ public final class Ailments {
         }
         @Override public void tick() {
             super.tick();
-            if (level().isClientSide || !isAlive()) return;
+            if (level().isClientSide() || !isAlive()) return;
             if (isInWater() || !isVehicle() && tickCount > 10) {
                 ejectPassengers();
                 discard();
@@ -142,7 +142,7 @@ public final class Ailments {
             setYBodyRot(getYRot());
             if ((tickCount & 3) == 1) {
                 rider.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 6, 0, false, false));
-                rider.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 6, 1, false, false));
+                rider.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 6, 1, false, false));
                 // 凋零二级按剩余时间的二十刻倍数结算，短时间反复覆盖会导致永远不触发。
                 if (!rider.hasEffect(MobEffects.WITHER)) rider.addEffect(new MobEffectInstance(MobEffects.WITHER, 20, 1, false, false));
                 addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 6, 0, false, false));
@@ -159,8 +159,13 @@ public final class Ailments {
     static final class Cloud extends Entity {
         Cloud(EntityType<? extends Cloud> type, Level level) { super(type, level); }
         @Override protected void defineSynchedData(SynchedEntityData.Builder builder) {}
-        @Override protected void readAdditionalSaveData(CompoundTag tag) { tickCount = tag.getInt("Age"); }
-        @Override protected void addAdditionalSaveData(CompoundTag tag) { tag.putInt("Age", tickCount); }
+        @Override protected void readAdditionalSaveData(net.minecraft.world.level.storage.ValueInput tag) { tickCount = tag.getIntOr("Age", 0); }
+        @Override protected void addAdditionalSaveData(net.minecraft.world.level.storage.ValueOutput tag) { tag.putInt("Age", tickCount); }
+        @Override public boolean hurtServer(ServerLevel server, net.minecraft.world.damagesource.DamageSource source, float amount) {
+            if (!source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) return false;
+            discard();
+            return true;
+        }
         @Override public boolean isPickable() { return isAlive(); }
         @Override public void tick() {
             super.tick();
@@ -174,7 +179,7 @@ public final class Ailments {
                         getRandomX(0.8), getRandomY(), getRandomZ(0.8), 0, 0, 0);
             }
         }
-        @Override public InteractionResult interact(Player player, InteractionHand hand) {
+        @Override public InteractionResult interact(Player player, InteractionHand hand, Vec3 hit) {
             ItemStack stack = player.getItemInHand(hand);
             if (isRemoved() || player.isSpectator() || !stack.is(Items.GLASS_BOTTLE)) return InteractionResult.PASS;
             if (level() instanceof ServerLevel server) {
@@ -182,7 +187,7 @@ public final class Ailments {
                 server.playSound(null, blockPosition(), SoundEvents.BOTTLE_FILL, SoundSource.PLAYERS, 0.5F, 1);
                 discard();
             }
-            return InteractionResult.sidedSuccess(level().isClientSide);
+            return InteractionResult.SUCCESS;
         }
     }
 
@@ -204,7 +209,7 @@ public final class Ailments {
     }
 
     static final class BottleItem extends Charged {
-        BottleItem() { super(new Item.Properties().stacksTo(16)); }
+        BottleItem() { super(Content.props("spore_bottle").stacksTo(16)); }
         @Override void shoot(ServerLevel level, Player player, ItemStack stack) {
             var projectile = new Bottle(Inhabitants.BOTTLE.get(), level);
             projectile.setOwner(player);
@@ -212,7 +217,7 @@ public final class Ailments {
             projectile.shootFromRotation(player, player.getXRot(), player.getYRot(), -20, 0.75F, 1);
             if (level.addFreshEntity(projectile)) {
                 stack.consume(1, player);
-                player.getCooldowns().addCooldown(this, 10);
+                player.getCooldowns().addCooldown(stack, 10);
             }
         }
     }

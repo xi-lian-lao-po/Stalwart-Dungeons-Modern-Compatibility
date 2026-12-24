@@ -24,13 +24,13 @@ final class Artillery extends PathfinderMob {
     private float lastWheel;
     float wheelRotation(float partial) { return lastWheel + (wheel - lastWheel) * partial; }
     Artillery(EntityType<? extends Artillery> type, Level level) { super(type, level); setPersistenceRequired(); }
-    @Override public void readAdditionalSaveData(CompoundTag tag) { super.readAdditionalSaveData(tag); hits = tag.getInt("Dismantling"); }
-    @Override public void addAdditionalSaveData(CompoundTag tag) { super.addAdditionalSaveData(tag); tag.putInt("Dismantling", hits); }
+    @Override public void readAdditionalSaveData(net.minecraft.world.level.storage.ValueInput tag) { super.readAdditionalSaveData(tag); hits = tag.getIntOr("Dismantling", 0); }
+    @Override public void addAdditionalSaveData(net.minecraft.world.level.storage.ValueOutput tag) { super.addAdditionalSaveData(tag); tag.putInt("Dismantling", hits); }
     @Override public boolean isPickable() { return !isRemoved(); }
-    @Override public boolean canBeCollidedWith() { return !isRemoved(); }
+    @Override public boolean canBeCollidedWith(Entity other) { return !isRemoved(); }
     @Override protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (player.isSpectator() || isVehicle() || player.isShiftKeyDown()) return InteractionResult.PASS;
-        if (level().isClientSide) return InteractionResult.SUCCESS;
+        if (level().isClientSide()) return InteractionResult.SUCCESS;
         return player.startRiding(this) ? InteractionResult.CONSUME : InteractionResult.FAIL;
     }
     @Override public void tick() {
@@ -39,16 +39,16 @@ final class Artillery extends PathfinderMob {
             setYRot(player.getYRot());
             setXRot(player.getXRot());
         }
-        if (level().isClientSide) {
+        if (level().isClientSide()) {
             lastWheel = wheel;
             wheel += (float) ((getX() - xo) * getLookAngle().x + (getZ() - zo) * getLookAngle().z) * 4;
             return;
         }
     }
-    @Override public boolean hurt(DamageSource source, float damage) {
-        if (isRemoved() || damage <= 0 || isInvulnerableTo(source)) return false;
+    @Override public boolean hurtServer(net.minecraft.server.level.ServerLevel damageLevel, DamageSource source, float damage) {
+        if (isRemoved() || damage <= 0 || isInvulnerableTo(damageLevel, source)) return false;
         if (source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-            if (!level().isClientSide) discard();
+            if (!level().isClientSide()) discard();
             return true;
         }
         if (!(source.getDirectEntity() instanceof Player player) || player.isSpectator()) return false;
@@ -66,13 +66,13 @@ final class Artillery extends PathfinderMob {
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem event) -> {
             if (fire(event.getEntity(), event.getHand())) {
                 event.setCanceled(true);
-                event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
+                event.setCancellationResult(InteractionResult.SUCCESS);
             }
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
             if (fire(event.getEntity(), event.getHand())) {
                 event.setCanceled(true);
-                event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
+                event.setCancellationResult(InteractionResult.SUCCESS);
             }
         });
     }
@@ -80,7 +80,7 @@ final class Artillery extends PathfinderMob {
     private static boolean fire(Player player, InteractionHand hand) {
         if (!(player.getVehicle() instanceof Artillery cannon) || hand != InteractionHand.MAIN_HAND
                 || player.isSpectator() || !player.getMainHandItem().is(Items.TNT) || !player.getOffhandItem().isEmpty()) return false;
-        if (!(player.level() instanceof ServerLevel server) || player.getCooldowns().isOnCooldown(Items.TNT)) return true;
+        if (!(player.level() instanceof ServerLevel server) || player.getCooldowns().isOnCooldown(player.getMainHandItem())) return true;
         Vec3 eye = cannon.getEyePosition();
         Vec3 aim = player.getLookAngle();
         var round = new Shot(Inhabitants.ROUND.get(), server);
@@ -88,7 +88,7 @@ final class Artillery extends PathfinderMob {
         round.setPos(eye.add(0, -0.1, 0));
         round.shoot(aim.x, aim.y, aim.z, 2, 0);
         if (!server.addFreshEntity(round)) return true;
-        player.getCooldowns().addCooldown(Items.TNT, 40);
+        player.getCooldowns().addCooldown(Items.TNT.getDefaultInstance(), 40);
         player.getMainHandItem().consume(1, player);
         server.playSound(null, cannon.blockPosition(), SoundEvents.DRAGON_FIREBALL_EXPLODE, SoundSource.NEUTRAL, 0.5F, 1);
         server.sendParticles(ParticleTypes.LARGE_SMOKE, eye.x, eye.y, eye.z, 10, 0.5, 0.5, 0.5, 0);
@@ -99,11 +99,11 @@ final class Artillery extends PathfinderMob {
     }
 
     static final class Placement extends Item {
-        Placement() { super(new Properties().stacksTo(1)); }
-        @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        Placement() { super(Content.props("shulker_cannon_item").stacksTo(1)); }
+        @Override public InteractionResult use(Level level, Player player, InteractionHand hand) {
             var stack = player.getItemInHand(hand);
             return place(level, player, player.blockPosition(), stack).consumesAction()
-                    ? InteractionResultHolder.sidedSuccess(stack, level.isClientSide) : InteractionResultHolder.fail(stack);
+                    ? InteractionResult.SUCCESS : InteractionResult.FAIL;
         }
         @Override public InteractionResult useOn(UseOnContext context) {
             var level = context.getLevel();
@@ -121,7 +121,7 @@ final class Artillery extends PathfinderMob {
                 stack.consume(1, player);
                 server.playSound(null, pos, SoundEvents.STONE_PLACE, SoundSource.NEUTRAL, 1, 1);
             }
-            return InteractionResult.sidedSuccess(level.isClientSide);
+            return InteractionResult.SUCCESS;
         }
     }
 }

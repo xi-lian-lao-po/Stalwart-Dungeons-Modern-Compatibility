@@ -30,13 +30,13 @@ final class Sentinel extends Monster {
         targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
     }
 
-    @Override protected void customServerAiStep() {
-        super.customServerAiStep();
+    @Override protected void customServerAiStep(net.minecraft.server.level.ServerLevel aiLevel) {
+        super.customServerAiStep(aiLevel);
         if (blaze() && !hasEffect(MobEffects.SLOW_FALLING)) addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 60));
     }
 
-    @Override public boolean hurt(DamageSource source, float damage) {
-        return !Inhabitants.immune(this, source) && super.hurt(source, damage);
+    @Override public boolean hurtServer(net.minecraft.server.level.ServerLevel damageLevel, DamageSource source, float damage) {
+        return !Inhabitants.immune(this, source) && super.hurtServer(damageLevel, source, damage);
     }
     @Override protected SoundEvent getAmbientSound() {
         return blaze() ? SoundEvents.LAVA_AMBIENT : SoundEvents.WITHER_SKELETON_AMBIENT;

@@ -32,7 +32,7 @@ final class Teleporter extends Traps.Facing implements EntityBlock {
     private static final DeferredRegister<BlockEntityType<?>> ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, Catalog.NS);
     private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, Catalog.NS);
     private static final Supplier<BlockEntityType<Base>> BASE = ENTITIES.register("teleporter",
-            () -> BlockEntityType.Builder.of(Base::new, Content.block("teleporter")).build(null));
+            () -> new BlockEntityType<>(Base::new, Content.block("teleporter")));
     static final Supplier<MenuType<Menu>> MENU = MENUS.register("teleporter_gui",
             () -> new MenuType<>((id, inventory) -> new Menu(id, inventory, new SimpleContainer(1)), FeatureFlags.VANILLA_SET));
     private static final VoxelShape PAD = box(0, 0, 0, 16, 8, 16);
@@ -41,7 +41,7 @@ final class Teleporter extends Traps.Facing implements EntityBlock {
         private static final Supplier<BlockEntityType<GateBase>> OPEN = gate("transient_block_open");
         private static final Supplier<BlockEntityType<GateBase>> CLOSED = gate("transient_block_close");
         private static Supplier<BlockEntityType<GateBase>> gate(String id) {
-            return ENTITIES.register(id, () -> BlockEntityType.Builder.of(GateBase::new, Content.block(id)).build(null));
+            return ENTITIES.register(id, () -> new BlockEntityType<>(GateBase::new, Content.block(id)));
         }
         GateBase(BlockPos pos, BlockState state) {
             super((state.is(Content.block("transient_block_open")) ? OPEN : CLOSED).get(), pos, state);
@@ -58,64 +58,57 @@ final class Teleporter extends Traps.Facing implements EntityBlock {
     @Override protected MapCodec<Teleporter> codec() { return simpleCodec(Teleporter::new); }
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new Base(pos, state); }
     @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return PAD; }
-    @Override protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState next, boolean moving) {
-        Containers.dropContentsOnDestroy(state, next, level, pos);
-        super.onRemove(state, level, pos, next, moving);
-    }
-
-    @Override protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+    @Override protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
             Player player, InteractionHand hand, BlockHitResult hit) {
-        if (!stack.is(Content.CORE.get())) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-        if (!level.isClientSide && !player.isSpectator()) {
+        if (!stack.is(Content.CORE.get())) return InteractionResult.TRY_WITH_EMPTY_HAND;
+        if (!level.isClientSide() && !player.isSpectator()) {
             var core = stack.getCount() == 1 ? stack : stack.split(1);
             CustomData.update(DataComponents.CUSTOM_DATA, core, tag -> {
                 tag.putDouble("posX", pos.getX());
                 tag.putDouble("posY", pos.getY());
                 tag.putDouble("posZ", pos.getZ());
-                tag.putString("dimension", level.dimension().location().toString());
+                tag.putString("dimension", level.dimension().identifier().toString());
             });
             if (core != stack) player.getInventory().placeItemBackInInventory(core);
             level.playSound(null, pos, SoundEvents.ENDERMAN_TELEPORT, SoundSource.BLOCKS, 0.5F, 1.6F);
         }
-        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (!level.isClientSide && level.getBlockEntity(pos) instanceof Base base) player.openMenu(base);
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        if (!level.isClientSide() && level.getBlockEntity(pos) instanceof Base base) player.openMenu(base);
+        return InteractionResult.SUCCESS;
     }
 
     private static BlockPos bound(CompoundTag tag) {
-        if (!tag.contains("posX", Tag.TAG_ANY_NUMERIC) || !tag.contains("posY", Tag.TAG_ANY_NUMERIC)
-                || !tag.contains("posZ", Tag.TAG_ANY_NUMERIC)) return null;
-        double x = tag.getDouble("posX"), y = tag.getDouble("posY"), z = tag.getDouble("posZ");
+        double x = tag.getDoubleOr("posX", Double.NaN), y = tag.getDoubleOr("posY", Double.NaN), z = tag.getDoubleOr("posZ", Double.NaN);
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
                 || x != Math.rint(x) || y != Math.rint(y) || z != Math.rint(z)) return null;
         return BlockPos.containing(x, y, z);
     }
 
-    @Override protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
+    @Override protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity, net.minecraft.world.entity.InsideBlockEffectApplier effects, boolean precise) {
         if (!(level instanceof ServerLevel server) || !entity.isAlive() || entity.isSpectator() || !entity.isShiftKeyDown()
                 || entity.isPassenger() || entity.isVehicle() || !(level.getBlockEntity(pos) instanceof Base base)) return;
         long now = server.getGameTime();
-        if (entity.getPersistentData().getLong("StalwartTeleportUntil") > now) return;
+        if (entity.getPersistentData().getLongOr("StalwartTeleportUntil", 0) > now) return;
         ItemStack stack = base.getItem(0);
         if (!stack.is(Content.CORE.get())) return;
         var data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
-        if (data.contains("dimension") && !level.dimension().location().toString().equals(data.getString("dimension"))) return;
+        if (data.contains("dimension") && !level.dimension().identifier().toString().equals(data.getStringOr("dimension", ""))) return;
         var destination = bound(data);
         if (destination == null || destination.equals(pos) || !server.isInWorldBounds(destination)) return;
         Vec3 landing = Vec3.atBottomCenterOf(destination).add(0, 1.5, 0);
         var area = entity.getDimensions(Pose.STANDING).makeBoundingBox(landing)
                 .minmax(entity.getBoundingBox().move(landing.subtract(entity.position()))).expandTowards(0, -1, 0);
         var border = level.getWorldBorder();
-        if (area.maxY > level.getMaxBuildHeight() || !border.isWithinBounds(area.minX, area.minZ)
+        if (area.maxY > level.getMaxY() + 1 || !border.isWithinBounds(area.minX, area.minZ)
                 || !border.isWithinBounds(area.maxX, area.maxZ)) return;
         var chunks = server.getChunkSource();
-        var chunk = new ChunkPos(destination);
-        if (chunks.getChunkNow(chunk.x, chunk.z) == null) {
+        var chunk = ChunkPos.containing(destination);
+        if (chunks.getChunkNow(chunk.x(), chunk.z()) == null) {
             if (entity instanceof ServerPlayer && now % 5 == 0)
-                chunks.addRegionTicket(TicketType.POST_TELEPORT, chunk, 0, entity.getId());
+                chunks.addTicketWithRadius(TicketType.ENDER_PEARL, chunk, 0);
             return;
         }
         if (!server.getBlockState(destination).is(this) || server.getBlockCollisions(entity, area).iterator().hasNext()) return;
@@ -130,10 +123,10 @@ final class Teleporter extends Traps.Facing implements EntityBlock {
     }
 
     static final class Core extends Item {
-        Core() { super(new Properties()); }
-        @Override public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+        Core() { super(Content.props("teleporter_pearl")); }
+        @Override public void appendHoverText(ItemStack stack, TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display, java.util.function.Consumer<Component> lines, TooltipFlag flag) {
             var pos = bound(stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag());
-            lines.add((pos == null ? Component.translatable("tooltip.stalwart_dungeons_modern_compat.unbound")
+            lines.accept((pos == null ? Component.translatable("tooltip.stalwart_dungeons_modern_compat.unbound")
                     : Component.literal("[" + pos.toShortString() + "]")).withStyle(ChatFormatting.GRAY));
         }
     }
@@ -147,14 +140,14 @@ final class Teleporter extends Traps.Facing implements EntityBlock {
         @Override public int getContainerSize() { return 1; }
         @Override public int getMaxStackSize() { return 1; }
         @Override public boolean canPlaceItem(int slot, ItemStack stack) { return slot == 0 && stack.is(Content.CORE.get()); }
-        @Override protected void loadAdditional(CompoundTag tag, HolderLookup.Provider lookup) {
-            super.loadAdditional(tag, lookup);
+        @Override protected void loadAdditional(net.minecraft.world.level.storage.ValueInput tag) {
+            super.loadAdditional(tag);
             contents = NonNullList.withSize(1, ItemStack.EMPTY);
-            ContainerHelper.loadAllItems(tag, contents, lookup);
+            ContainerHelper.loadAllItems(tag, contents);
         }
-        @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider lookup) {
-            super.saveAdditional(tag, lookup);
-            ContainerHelper.saveAllItems(tag, contents, lookup);
+        @Override protected void saveAdditional(net.minecraft.world.level.storage.ValueOutput tag) {
+            super.saveAdditional(tag);
+            ContainerHelper.saveAllItems(tag, contents);
         }
         @Override protected AbstractContainerMenu createMenu(int id, Inventory inv) { return new Menu(id, inv, this); }
     }

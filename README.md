@@ -1,35 +1,28 @@
-# 坚固地牢高版本兼容附属（非官方）
+# 坚固地牢高版本兼容附属 · NeoForge 26.1.2
 
-Unofficial Stalwart Dungeons Modern Compatibility for Minecraft 1.21.1 NeoForge. Install the [add-on](https://www.curseforge.com/minecraft/mc-mods/stalwart-dungeons-modern-compatibility-unofficial) and the unchanged [Stalwart Dungeons 1.2.8](https://www.curseforge.com/minecraft/mc-mods/stalwart-dungeons/files/4703671) by Furti_Two and Zezer_123 in the `mods/` folder on both client and server. The add-on reads resources from the local original JAR.
+Unofficial Stalwart Dungeons Modern Compatibility for Minecraft 26.1.2 NeoForge. Install the [add-on](https://www.curseforge.com/minecraft/mc-mods/stalwart-dungeons-modern-compatibility-unofficial) and the unchanged [Stalwart Dungeons 1.2.8](https://www.curseforge.com/minecraft/mc-mods/stalwart-dungeons/files/4703671) by Furti_Two and Zezer_123 in the `mods/` folder on both client and server. The add-on reads resources from the local original JAR.
 
-[NeoForge 26.1.2 分支](https://github.com/xi-lian-lao-po/Stalwart-Dungeons-Modern-Compatibility/tree/2612neoforge)
+[NeoForge 1.21.1 分支](https://github.com/xi-lian-lao-po/Stalwart-Dungeons-Modern-Compatibility/tree/1211neoforge)
 
-目标环境为 Minecraft 1.21.1、NeoForge 21.1.267、Java 21。目标原包为 1.20.1 Forge 1.2.8。开发版已完成第一轮双端验证。
+适用于 Minecraft 26.1.2、NeoForge 26.1.2.116 和 Java 25。当前工程版本为 `0.1.0-dev`，独立模组 ID 为 `stalwart_dungeons_modern_compat`，物品、方块、实体、地牢等内容沿用 `stalwart_dungeons` 命名空间。
 
-## 原包
+## 安装
 
-在客户端和专用服务器各自的 mods 根目录保留一份未改名、未修改的 [Stalwart Dungeons 1.2.8 正式包](https://www.curseforge.com/minecraft/mc-mods/stalwart-dungeons/files/4703671)，文件名为 `stalwart-dungeons-1.20.1-1.2.8.jar`。不要把原来的 1.20.1 Bug 修复附属一并装进 1.21.1。不要同时启用其他会执行旧版 Stalwart Dungeons 的加载工具或注册同名内容的模组。
+1. 玩家自行从 [Stalwart Dungeons 原项目](https://www.curseforge.com/minecraft/mc-mods/stalwart-dungeons) 获取 Forge 1.20.1 的 **1.2.8** 原包，保留文件名 `stalwart-dungeons-1.20.1-1.2.8.jar`。
+2. 客户端和专服都将原包与此兼容附属放入各自实例的 `mods/` 根目录。开发运行时原包放在 `run/mods/`，兼容附属由 Gradle 加载。
+3. 首次进入新世界后，可在下界定位 `stalwart_dungeons:awful_dungeon` 和 `stalwart_dungeons:keeping_castle`，在末地定位 `stalwart_dungeons:end_dungeon`。在旧世界中寻找地牢需要探索未生成区块。
 
-NeoForge 会跳过旧 Forge 包。兼容层使用独立 ID `stalwart_dungeons_modern_compat`，在内存中读取本地原包的指定资源。客户端还会静态读取 13 个模型的几何与 UV 数值，不加载原包类。不会解压、改写或运行原模组。启动诊断包含 `Stalwart Dungeons 1.2.8 verified`。
+NeoForge 会在日志中记录跳过旧 Forge 文件。兼容附属校验原包的文件名、长度、SHA-256 和重复副本，再从本地读取资源和模型几何数据。专服仅读取数据。原包代码不会由兼容附属加载执行，构建时不需要将原包加入编译依赖。请勿使用其他工具强制加载它。
 
-## 当前范围
+## 配置与玩法
 
-三座地牢改用 1.21.1 原生结构生成。原包模板、纹理和模型在内存中挂载。当前源码包含 39 类方块、98 个物品注册名（含方块物品及内部图标）、21 个实体类型、3 个方块实体、2 个状态效果、2 种药水、2 个粒子类型、雷击附魔、传送器容器和两页创造物品栏。76 条原配方均已接入转换器。
+- `config/stalwart_dungeons_modern_compat-startup.toml` 控制实体追踪距离。
+- `config/stalwart_dungeons_modern_compat-server.toml` 控制自然生成、高度、首领属性、传送冷却、雷击和潜影炮等。部分存档可使用各自的 `serverconfig/` 覆盖。默认潜影炮爆炸会破坏地形，整合包可将 `cannonDamagesTerrain` 改为 `false`。
+- 钨护甲四件和钨盾使用锻造台升级。模板槽留空，放入对应钨装备和孢子瓶。下界合金锤需要下界合金升级模板、钻石锤和下界合金锭。
+- 主手持远古之火，副手持可熔炼材料，使用一次消耗一个原料。传送器核心先绑定目标，再放入起点传送器，潜行触发同维度传送。
 
-- 在下界使用 `/locate structure stalwart_dungeons:awful_dungeon` 或 `/locate structure stalwart_dungeons:keeping_castle`。在末地使用 `/locate structure stalwart_dungeons:end_dungeon`。
-- 使用下界之星激活祭坛。守卫城堡中的祭坛悬挂在天花板上。可以用爆炸破坏庇护者的外壳，外壳死亡后进入无甲阶段。下界守卫可用恐惧水晶驯服，驯服后空手右键切换跟随和坐下。
-- 右键目标传送器绑定传送核心。空手打开出发端，把核心放入唯一的插槽，站上底座后潜行。当前按同一维度传送，生存模式每次承受 2 点魔法伤害。
-- 骑乘潜影加农炮后，主手持 TNT、副手留空，右键开火。默认冷却 40 刻。炮弹按 TNT 强度 4 爆炸，默认会破坏地形。生存玩家徒手直接攻击炮台 6 次可回收。
-- 雷击附魔默认要求潜行。调用原版闪电，保留雷击转化和原版起火逻辑，默认豁免施法者与掉落物的直接雷击。下界战锤在没有精准采集时按实际掉落物熔炼。
-- 疣化钨装备升级在锻造台留空模板槽，放入相应钨装备与孢子瓶。下界合金战锤需要下界合金升级模板。
-- 恐惧火枪和孢子瓶按住使用键，松开发射。旧地牢生成器只供有权限的创造玩家使用，会直接替换大范围方块。一般游玩请使用自然生成的地牢。
+## 开发验证
 
-## 可调整项
-
-- 在服务器配置中把 `cannonDamagesTerrain` 设为 `false` 可以保留炮弹伤害并关闭地形破坏。雷击保护、地牢高度、召唤数量和传送冷却也在服务器配置中。
-- `stalwart_dungeons_modern_compat-startup.toml` 中的 `entityTrackingChunks` 默认 64，允许设置为 4 至 64，重启后生效。服务器实际会受玩家视距限制。
-- 首领血量和攻击力在生成时按配置应用一次。旧实体保留已有属性和外部调整。
-
-开发检查使用 `./gradlew.bat compileJava processResources`。
+使用 Java 25，在项目目录执行 `./gradlew.bat compileJava processResources`。
 
 原作由 Furti_Two 和 Zezer_123 创作。本仓库仅提供非官方兼容附属，原包请从原作者页面获取。

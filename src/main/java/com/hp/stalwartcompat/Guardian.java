@@ -31,7 +31,7 @@ final class Guardian extends Monster {
         super(type, level);
         boolean boss = ghast() || shell() || exposed();
         if (boss) setPersistenceRequired();
-        bar = boss ? new ServerBossEvent(getDisplayName(), ghast() ? BossEvent.BossBarColor.RED : BossEvent.BossBarColor.PURPLE,
+        bar = boss ? new ServerBossEvent(java.util.UUID.randomUUID(), getDisplayName(), ghast() ? BossEvent.BossBarColor.RED : BossEvent.BossBarColor.PURPLE,
                 BossEvent.BossBarOverlay.PROGRESS) : null;
         setNoGravity(!exposed());
         xpReward = boss ? 50 : 10;
@@ -70,8 +70,8 @@ final class Guardian extends Monster {
         if (bar != null) bar.removePlayer(player);
     }
 
-    @Override public boolean hurt(DamageSource source, float damage) {
-        return !Inhabitants.immune(this, source) && super.hurt(source, damage);
+    @Override public boolean hurtServer(net.minecraft.server.level.ServerLevel damageLevel, DamageSource source, float damage) {
+        return !Inhabitants.immune(this, source) && super.hurtServer(damageLevel, source, damage);
     }
 
     @Override protected SoundEvent getAmbientSound() {
@@ -90,9 +90,9 @@ final class Guardian extends Monster {
         if (dead || isRemoved()) return;
         super.die(source);
         if (!shell() || !dead || !(level() instanceof ServerLevel server)
-                || getPersistentData().getBoolean("SheltererTransition")) return;
+                || getPersistentData().getBooleanOr("SheltererTransition", false)) return;
         getPersistentData().putBoolean("SheltererTransition", true);
-        var next = Inhabitants.EXPOSED.get().spawn(server, blockPosition().above(), MobSpawnType.MOB_SUMMONED);
+        var next = Inhabitants.EXPOSED.get().spawn(server, blockPosition().above(), EntitySpawnReason.MOB_SUMMONED);
         if (next == null || !next.isAddedToLevel()) getPersistentData().remove("SheltererTransition");
         else {
             next.setTarget(getTarget());
@@ -100,8 +100,8 @@ final class Guardian extends Monster {
         }
     }
 
-    @Override protected void customServerAiStep() {
-        super.customServerAiStep();
+    @Override protected void customServerAiStep(net.minecraft.server.level.ServerLevel aiLevel) {
+        super.customServerAiStep(aiLevel);
         if (bar != null) bar.setProgress(Math.clamp(getHealth()/getMaxHealth(), 0F, 1F));
         if (shell()) { setDeltaMovement(Vec3.ZERO); return; }
         if (exposed()) {
@@ -132,7 +132,7 @@ final class Guardian extends Monster {
         if (!ghast() && !drone()) {
             if (!isWithinMeleeAttackRange(target)) moveToward(delta, 0.22);
             else if (--cooldown <= 0 && hasLineOfSight(target)) {
-                doHurtTarget(target);
+                doHurtTarget(server, target);
                 cooldown = 20;
             }
             return;
@@ -144,7 +144,7 @@ final class Guardian extends Monster {
         wander(server);
         if (--cooldown > 0) return;
         cooldown = 20;
-        if (isWithinMeleeAttackRange(target)) doHurtTarget(target);
+        if (isWithinMeleeAttackRange(target)) doHurtTarget(server, target);
         else Shot.launch(this, target, drone(), drone() ? 1F / 3 : 0);
     }
 

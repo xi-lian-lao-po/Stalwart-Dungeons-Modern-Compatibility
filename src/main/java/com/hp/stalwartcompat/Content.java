@@ -25,8 +25,13 @@ public final class Content {
     static final Supplier<Item> SPORE_BOTTLE = ITEMS.register("spore_bottle", Ailments.BottleItem::new);
     static final Supplier<Item> CORE = ITEMS.register("teleporter_pearl", Teleporter.Core::new);
     static final Supplier<Item> CANNON = ITEMS.register("shulker_cannon_item", Artillery.Placement::new);
-    static final Supplier<Item> ROUND = ITEMS.registerSimpleItem("cannon_pr", new Item.Properties().durability(100));
-    static final Supplier<Item> LEVITATION = ITEMS.registerSimpleItem("levitation_projectile", new Item.Properties().durability(100));
+    static final Supplier<Item> ROUND = ITEMS.registerSimpleItem("cannon_pr", props -> props.durability(100));
+    static final Supplier<Item> LEVITATION = ITEMS.registerSimpleItem("levitation_projectile", props -> props.durability(100));
+
+    static Item.Properties props(String id) {
+        return new Item.Properties().setId(net.minecraft.resources.ResourceKey.create(Registries.ITEM,
+                net.minecraft.resources.Identifier.fromNamespaceAndPath(Catalog.NS, id)));
+    }
 
     public static Block block(String id) { return STONES.get(id).get(); }
 
@@ -34,7 +39,7 @@ public final class Content {
         for (String id : Catalog.BLOCKS) {
             var entry = BLOCKS.register(id, () -> stone(id));
             STONES.put(id, entry);
-            if (id.endsWith("_spawn")) ITEMS.register(id, () -> new net.minecraft.world.item.GameMasterBlockItem(entry.get(), new Item.Properties()));
+            if (id.endsWith("_spawn")) ITEMS.register(id, () -> new net.minecraft.world.item.GameMasterBlockItem(entry.get(), props(id).useBlockDescriptionPrefix()));
             else ITEMS.registerSimpleBlockItem(id, entry);
         }
         LegacyDungeons.register(bus);
@@ -66,7 +71,8 @@ public final class Content {
     private static Block stone(String id) {
         boolean soft = id.startsWith("nether_bricks_and_") || id.startsWith("purpur_bricks_and_endstone")
                 || id.startsWith("transient_block_") || id.equals("spore_vaporizer") || id.equals("giddy_statue") || id.endsWith("_spawn");
-        Properties properties = Properties.of().mapColor(color(id));
+        Properties properties = Properties.of().setId(net.minecraft.resources.ResourceKey.create(Registries.BLOCK,
+                net.minecraft.resources.Identifier.fromNamespaceAndPath(Catalog.NS, id))).mapColor(color(id));
         if (!soft) properties.requiresCorrectToolForDrops();
         boolean nether = id.startsWith("soul_") || id.startsWith("nether_bricks") || id.equals("pusher") || id.equals("igniter");
         boolean brick = id.startsWith("transient_block_") || id.equals("spore_vaporizer");

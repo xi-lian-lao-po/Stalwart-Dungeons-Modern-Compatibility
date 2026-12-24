@@ -1,18 +1,11 @@
-// 当前文件只保留最小的 NeoForge ModDevGradle 开发、构建和运行配置。
+// 当前文件只保留最小的 NeoForge 开发、构建和运行配置。
 plugins {
     id 'java-library'
-    id 'eclipse'
-    id 'idea'
     id 'maven-publish'
     id 'net.neoforged.moddev' version '2.0.140'
 }
 
-version = project.mod_version
-group = project.mod_group_id
-
 repositories {
-    mavenLocal()
-    maven { url = 'https://maven.neoforged.net/releases' }
     maven {
         url = 'https://www.cursemaven.com'
         content {
@@ -21,11 +14,14 @@ repositories {
     }
 }
 
+version = project.mod_version
+group = project.mod_group_id
+
 base {
     archivesName = "${project.mod_id}-${project.minecraft_version}-neoforge"
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 neoForge {
     version = project.neo_version
@@ -52,8 +48,13 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
-        data {
-            data()
+        clientData {
+            clientData()
+            programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+        }
+
+        serverData {
+            serverData()
             programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
         }
     }
@@ -102,6 +103,6 @@ publishing {
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.release = 21
+    options.release = 25
     options.encoding = 'UTF-8'
 }

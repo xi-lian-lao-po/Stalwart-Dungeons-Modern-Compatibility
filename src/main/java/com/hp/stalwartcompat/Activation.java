@@ -21,24 +21,24 @@ final class Activation {
     static final class Altar extends Block {
         Altar(Properties p) { super(p); }
         @Override protected MapCodec<Altar> codec() { return simpleCodec(Altar::new); }
-        @Override protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+        @Override protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                 Player player, InteractionHand hand, BlockHitResult hit) {
-            if (!stack.is(Items.NETHER_STAR)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-            if (!(level instanceof ServerLevel server)) return ItemInteractionResult.SUCCESS;
-            if (player.isSpectator() || player.getCooldowns().isOnCooldown(Items.NETHER_STAR)) return ItemInteractionResult.FAIL;
+            if (!stack.is(Items.NETHER_STAR)) return InteractionResult.TRY_WITH_EMPTY_HAND;
+            if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
+            if (player.isSpectator() || player.getCooldowns().isOnCooldown(stack)) return InteractionResult.FAIL;
             boolean keeper = state.is(Content.block("nether_keeper_altar"));
             boolean shell = state.is(Content.block("shelterer_altar"));
             EntityType<? extends Mob> type = keeper ? Inhabitants.KEEPER.get() : shell ? Inhabitants.SHELL.get() : Inhabitants.GHAST.get();
             BlockPos spawn = keeper ? pos.below(3) : shell ? pos.above(2) : pos.above();
             if (keeper && !clear(server, spawn, type)) spawn = pos.above();
-            if (!clear(server, spawn, type)) return ItemInteractionResult.FAIL;
-            var mob = type.spawn(server, spawn, MobSpawnType.MOB_SUMMONED);
-            if (mob == null || !mob.isAddedToLevel()) return ItemInteractionResult.FAIL;
+            if (!clear(server, spawn, type)) return InteractionResult.FAIL;
+            var mob = type.spawn(server, spawn, EntitySpawnReason.MOB_SUMMONED);
+            if (mob == null || !mob.isAddedToLevel()) return InteractionResult.FAIL;
             if (!player.isCreative()) mob.setTarget(player);
             stack.consume(1, player);
-            player.getCooldowns().addCooldown(Items.NETHER_STAR, 20);
+            player.getCooldowns().addCooldown(Items.NETHER_STAR.getDefaultInstance(), 20);
             server.playSound(null, pos, SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 1, 1);
-            return ItemInteractionResult.CONSUME;
+            return InteractionResult.CONSUME;
         }
         private static boolean clear(ServerLevel level, BlockPos pos, EntityType<?> type) {
             var area = type.getDimensions().makeBoundingBox(Vec3.atBottomCenterOf(pos));
@@ -49,7 +49,7 @@ final class Activation {
     abstract static class Sensor extends Traps.Facing {
         Sensor(Properties p) { super(p); }
         @Override protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState prior, boolean moving) {
-            if (!level.isClientSide && !prior.is(this)) level.scheduleTick(pos, this, 10);
+            if (!level.isClientSide() && !prior.is(this)) level.scheduleTick(pos, this, 10);
         }
         boolean near(ServerLevel level, BlockPos pos, double radius) {
             var origin = this instanceof Statue ? Vec3.atBottomCenterOf(pos) : Vec3.atCenterOf(pos);
@@ -70,7 +70,7 @@ final class Activation {
             if (near(level, pos, 2.5) && level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty()
                     && level.getEntitiesOfClass(LivingEntity.class, type.getDimensions().makeBoundingBox(Vec3.atBottomCenterOf(pos)),
                     entity -> entity.isAlive() && !entity.isSpectator()).isEmpty()) {
-                var blaze = type.spawn(level, pos, MobSpawnType.MOB_SUMMONED);
+                var blaze = type.spawn(level, pos, EntitySpawnReason.MOB_SUMMONED);
                 if (blaze != null && blaze.isAddedToLevel()) {
                     if (level.getBlockState(pos).is(this)) level.removeBlock(pos, false);
                     level.playSound(null, pos, SoundEvents.LAVA_EXTINGUISH, SoundSource.NEUTRAL, 1, 0.6F);
@@ -90,7 +90,7 @@ final class Activation {
             level.scheduleTick(pos, this, 10);
             if (!near(level, pos, 8) || level.getEntitiesOfClass(Ailments.Cloud.class, AABB.ofSize(Vec3.atCenterOf(pos), 16, 16, 16)).size() >= Settings.SPORES.get()) return;
             var facing = state.getValue(FACING);
-            var forward = Vec3.atLowerCornerOf(facing.getNormal());
+            var forward = Vec3.atLowerCornerOf(facing.getUnitVec3i());
             var cloud = new Ailments.Cloud(Inhabitants.CLOUD.get(), level);
             cloud.setPos(Vec3.atCenterOf(pos).add(forward.scale(0.8)));
             if (!level.noCollision(cloud, cloud.getBoundingBox())) return;

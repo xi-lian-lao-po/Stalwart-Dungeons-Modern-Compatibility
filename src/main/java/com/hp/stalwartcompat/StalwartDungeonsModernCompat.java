@@ -25,7 +25,7 @@ public final class StalwartDungeonsModernCompat {
             throw new IllegalStateException("Stalwart Dungeons is already active. 请移除强制加载旧模组的工具或冲突版本。");
         }
         var mods = FMLPaths.MODSDIR.get();
-        boolean client = FMLEnvironment.dist.isClient();
+        boolean client = FMLEnvironment.getDist().isClient();
         Map<String, byte[]> original;
         var meshes = new java.util.HashMap<String, LocalGeometry.Mesh>();
         try {

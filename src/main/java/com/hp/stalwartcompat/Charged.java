@@ -9,17 +9,21 @@ import net.minecraft.world.level.Level;
 
 abstract class Charged extends Item {
     Charged(Properties properties) { super(properties); }
-    @Override public UseAnim getUseAnimation(ItemStack stack) { return UseAnim.BOW; }
+    @Override public ItemUseAnimation getUseAnimation(ItemStack stack) { return ItemUseAnimation.BOW; }
     @Override public int getUseDuration(ItemStack stack, LivingEntity user) { return 72000; }
-    @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+    @Override public InteractionResult use(Level level, Player player, InteractionHand hand) {
         var stack = player.getItemInHand(hand);
-        if (player.isSpectator() || player.getCooldowns().isOnCooldown(this)) return InteractionResultHolder.fail(stack);
+        if (player.isSpectator() || player.getCooldowns().isOnCooldown(stack)) return InteractionResult.FAIL;
         player.startUsingItem(hand);
-        return InteractionResultHolder.consume(stack);
+        return InteractionResult.CONSUME;
     }
-    @Override public void releaseUsing(ItemStack stack, Level level, LivingEntity user, int remaining) {
+    @Override public boolean releaseUsing(ItemStack stack, Level level, LivingEntity user, int remaining) {
         if (level instanceof ServerLevel server && user instanceof Player player && player.isAlive() && !player.isSpectator()
-                && !stack.isEmpty() && !player.getCooldowns().isOnCooldown(this)) shoot(server, player, stack);
+                && !stack.isEmpty() && !player.getCooldowns().isOnCooldown(stack)) {
+            shoot(server, player, stack);
+            return true;
+        }
+        return false;
     }
     abstract void shoot(ServerLevel level, Player player, ItemStack stack);
 }

@@ -16,15 +16,15 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
 final class Keeper extends TamableAnimal {
-    private final ServerBossEvent bar = new ServerBossEvent(getDisplayName(), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
+    private final ServerBossEvent bar = new ServerBossEvent(java.util.UUID.randomUUID(), getDisplayName(), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
     Keeper(EntityType<? extends Keeper> type, Level level) {
         super(type, level);
         setPersistenceRequired();
         xpReward = 50;
     }
 
-    @Override public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
-        return !Inhabitants.immune(this, source) && super.hurt(source, amount);
+    @Override public boolean hurtServer(net.minecraft.server.level.ServerLevel damageLevel, net.minecraft.world.damagesource.DamageSource source, float amount) {
+        return !Inhabitants.immune(this, source) && super.hurtServer(damageLevel, source, amount);
     }
     @Override protected net.minecraft.sounds.SoundEvent getAmbientSound() { return net.minecraft.sounds.SoundEvents.LAVA_AMBIENT; }
     @Override protected net.minecraft.sounds.SoundEvent getHurtSound(net.minecraft.world.damagesource.DamageSource source) { return net.minecraft.sounds.SoundEvents.NETHER_BRICKS_HIT; }
@@ -40,7 +40,7 @@ final class Keeper extends TamableAnimal {
         targetSelector.addGoal(1, new OwnerHurtByTargetGoal(this));
         targetSelector.addGoal(2, new OwnerHurtTargetGoal(this));
         targetSelector.addGoal(3, new HurtByTargetGoal(this));
-        targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Player.class, true, candidate -> !isTame()));
+        targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Player.class, true, (candidate, world) -> !isTame()));
     }
 
     @Override public void onAddedToLevel() {
@@ -59,12 +59,12 @@ final class Keeper extends TamableAnimal {
 
     @Override public boolean isFood(ItemStack stack) { return stack.is(Inhabitants.item("awful_crystal")); }
     @Override public AgeableMob getBreedOffspring(ServerLevel level, AgeableMob partner) {
-        Keeper child = Inhabitants.KEEPER.get().create(level);
+        Keeper child = Inhabitants.KEEPER.get().create(level, EntitySpawnReason.BREEDING);
         if (child == null) return null;
-        child.moveTo(getX(), getY(), getZ(), getYRot(), 0);
-        child.finalizeSpawn(level, level.getCurrentDifficultyAt(blockPosition()), MobSpawnType.BREEDING, null);
-        if (getOwnerUUID() != null) {
-            child.setOwnerUUID(getOwnerUUID());
+        child.snapTo(getX(), getY(), getZ(), getYRot(), 0);
+        child.finalizeSpawn(level, level.getCurrentDifficultyAt(blockPosition()), EntitySpawnReason.BREEDING, null);
+        if (getOwnerReference() != null) {
+            child.setOwnerReference(getOwnerReference());
             child.setTame(true, true);
         }
         return child;
@@ -73,7 +73,7 @@ final class Keeper extends TamableAnimal {
     @Override public InteractionResult mobInteract(Player player, InteractionHand hand) {
         var stack = player.getItemInHand(hand);
         if (!isTame() && isFood(stack) && !player.isSpectator()) {
-            if (!level().isClientSide) {
+            if (!level().isClientSide()) {
                 stack.consume(1, player);
                 boolean success = random.nextInt(3) == 0 && !net.neoforged.neoforge.event.EventHooks.onAnimalTame(this, player);
                 if (success) {
@@ -84,17 +84,17 @@ final class Keeper extends TamableAnimal {
                 }
                 level().broadcastEntityEvent(this, success ? (byte)7 : (byte)6);
             }
-            return InteractionResult.sidedSuccess(level().isClientSide);
+            return InteractionResult.SUCCESS;
         }
         if (isOwnedBy(player) && player.getItemInHand(hand).isEmpty()) {
-            if (!level().isClientSide) setOrderedToSit(!isOrderedToSit());
-            return InteractionResult.sidedSuccess(level().isClientSide);
+            if (!level().isClientSide()) setOrderedToSit(!isOrderedToSit());
+            return InteractionResult.SUCCESS;
         }
         return isTame() ? super.mobInteract(player, hand) : InteractionResult.PASS;
     }
 
-    @Override protected void customServerAiStep() {
-        super.customServerAiStep();
+    @Override protected void customServerAiStep(net.minecraft.server.level.ServerLevel aiLevel) {
+        super.customServerAiStep(aiLevel);
         bar.setProgress(Math.clamp(getHealth()/getMaxHealth(), 0F, 1F));
         bar.setVisible(!isTame());
         if (!(level() instanceof ServerLevel level)) return;
@@ -112,7 +112,7 @@ final class Keeper extends TamableAnimal {
             if (isTame()) return;
             target = null;
         }
-        int delay = getPersistentData().getInt("NextBlaze");
+        int delay = getPersistentData().getIntOr("NextBlaze", 0);
         if (delay < 200) {
             getPersistentData().putInt("NextBlaze", delay + 1);
             return;
@@ -127,7 +127,7 @@ final class Keeper extends TamableAnimal {
             if (remaining <= 0) break;
             var pos = blockPosition().relative(facing, 2);
             if (!level.hasChunkAt(pos) || !level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above())) continue;
-            var blaze = Inhabitants.GIDDY.get().spawn(level, pos, MobSpawnType.MOB_SUMMONED);
+            var blaze = Inhabitants.GIDDY.get().spawn(level, pos, EntitySpawnReason.MOB_SUMMONED);
             if (blaze == null || !blaze.isAddedToLevel()) continue;
             if (!announced) {
                 level.playSound(null, blockPosition(), net.minecraft.sounds.SoundEvents.LAVA_EXTINGUISH,

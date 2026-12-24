@@ -36,7 +36,20 @@ final class Conversion {
         for (int frame = 1; frame <= 8; frame++) pending.add("textures/particle/spore_particle_" + frame + ".png");
         for (var suit : java.util.List.of("tungsten", "warted_tungsten", "chorundum")) {
             pending.add("textures/entities/" + suit + "_helmet_texture.png");
-            for (int layer = 1; layer <= 2; layer++) pending.add("textures/models/armor/" + suit + "_layer_" + layer + ".png");
+            var layers = new JsonObject();
+            for (var type : java.util.List.of("humanoid", "humanoid_baby", "humanoid_leggings")) {
+                int layer = type.equals("humanoid_leggings") ? 2 : 1;
+                byte[] texture = original.get(ASSETS + "textures/models/armor/" + suit + "_layer_" + layer + ".png");
+                files.put("textures/entity/equipment/" + type + "/" + suit + ".png", Objects.requireNonNull(texture));
+                var entry = new JsonObject();
+                entry.addProperty("texture", PREFIX + suit);
+                var group = new JsonArray();
+                group.add(entry);
+                layers.add(type, group);
+            }
+            var equipment = new JsonObject();
+            equipment.add("layers", layers);
+            files.put("equipment/" + suit + ".json", encode(equipment));
         }
         for (String texture : java.util.List.of("awful_ghast", "giddy_blaze", "renforced_blaze", "incomplete_wither",
                 "nether_keeper", "shelterer", "shelterer_glow", "nether_wart_cocoon", "shulker_cannon", "tnt_pr", "propulk"))
@@ -46,7 +59,26 @@ final class Conversion {
             files.put("textures/mob_effect/" + effect + ".png", Objects.requireNonNull(original.get(ASSETS + path)));
         }
         Catalog.BLOCKS.forEach(id -> pending.add("blockstates/" + id + ".json"));
-        Catalog.ITEMS.forEach(id -> pending.add("models/item/" + id + ".json"));
+        for (String id : Catalog.ITEMS) {
+            String path = "models/item/" + id + ".json";
+            var model = itemModel(id);
+            if (id.endsWith("_spawn_egg")) {
+                files.put(path, encode(SpawnEggLayers.model(id, model, files)));
+            } else {
+                pending.add(path);
+                if (id.endsWith("_shield")) {
+                    var condition = new JsonObject();
+                    condition.addProperty("type", "minecraft:condition");
+                    condition.addProperty("property", "minecraft:using_item");
+                    condition.add("on_false", model);
+                    condition.add("on_true", itemModel(id + "_blocking"));
+                    model = condition;
+                }
+            }
+            var definition = new JsonObject();
+            definition.add("model", model);
+            files.put("items/" + id + ".json", encode(definition));
+        }
         while (!pending.isEmpty()) {
             String path = pending.remove();
             if (files.containsKey(path)) continue;
@@ -74,14 +106,7 @@ final class Conversion {
                     }
                     blocking.add("display", display);
                     files.put("models/" + raised + ".json", encode(blocking));
-                    var variant = new JsonObject();
-                    var predicate = new JsonObject();
-                    predicate.addProperty("blocking", 1);
-                    variant.add("predicate", predicate);
-                    variant.addProperty("model", PREFIX + raised);
-                    var overrides = new JsonArray();
-                    overrides.add(variant);
-                    model.add("overrides", overrides);
+                    model.remove("overrides");
                     bytes = encode(model);
                 }
             } else if (path.endsWith(".png") && original.containsKey(ASSETS + path + ".mcmeta")) {
@@ -90,6 +115,13 @@ final class Conversion {
             files.put(path, bytes);
         }
         return Map.of(NS, Map.copyOf(files));
+    }
+
+    private static JsonObject itemModel(String id) {
+        var model = new JsonObject();
+        model.addProperty("type", "minecraft:model");
+        model.addProperty("model", PREFIX + "item/" + id);
+        return model;
     }
 
     private static void enqueue(JsonElement node, Queue<String> pending) {
@@ -202,10 +234,29 @@ final class Conversion {
         if (recipe.has("count")) result.add("count", recipe.remove("count"));
         recipe.add("result", result);
         if ((PREFIX + "netherite_hammer").equals(result.get("id").getAsString())) {
-            var template = new JsonObject();
-            template.addProperty("item", "minecraft:netherite_upgrade_smithing_template");
-            recipe.add("template", template);
+            recipe.addProperty("template", "minecraft:netherite_upgrade_smithing_template");
+        } else if (recipe.has("template") && recipe.get("template").isJsonArray() && recipe.getAsJsonArray("template").isEmpty()) {
+            recipe.remove("template");
         }
+        if (recipe.has("key")) {
+            var keys = recipe.getAsJsonObject("key");
+            for (var entry : keys.entrySet()) entry.setValue(ingredient(entry.getValue()));
+        }
+        for (String key : java.util.List.of("template", "base", "addition", "ingredient", "ingredients")) {
+            if (recipe.has(key)) recipe.add(key, ingredient(recipe.get(key)));
+        }
+    }
+
+    private static JsonElement ingredient(JsonElement old) {
+        if (old.isJsonArray()) {
+            var entries = new JsonArray();
+            old.getAsJsonArray().forEach(child -> entries.add(ingredient(child)));
+            return entries;
+        }
+        if (!old.isJsonObject()) return old;
+        var object = old.getAsJsonObject();
+        if (object.has("item")) return object.get("item");
+        return new com.google.gson.JsonPrimitive("#" + object.get("tag").getAsString());
     }
 
     // 只启用输入输出均已实现的配方，未完成的资源不交给游戏解析。

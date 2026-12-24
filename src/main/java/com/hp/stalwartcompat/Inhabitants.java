@@ -13,7 +13,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.common.DeferredSpawnEggItem;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
+import net.minecraft.world.item.SpawnEggItem;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -50,7 +52,7 @@ final class Inhabitants {
                     .clientTrackingRange(Settings.TRACKING.get()).setShouldReceiveVelocityUpdates(true)
                     .updateInterval(name.startsWith("projectile_") ? 1 : 3);
             if (fireproof) builder.fireImmune();
-            return builder.build(Catalog.NS + ":" + name);
+            return builder.build(net.minecraft.resources.ResourceKey.create(Registries.ENTITY_TYPE, net.minecraft.resources.Identifier.fromNamespaceAndPath(Catalog.NS, name)));
         });
     }
 
@@ -87,7 +89,7 @@ final class Inhabitants {
         if (source.is(DamageTypes.DROWN) && type != GHAST.get()) return true;
         if (type == PROPULK.get()) return false;
         if (type == REINFORCED.get()) return direct instanceof AbstractArrow || source.is(DamageTypes.CACTUS) || source.is(DamageTypes.TRIDENT);
-        if (direct instanceof ThrownPotion || direct instanceof AreaEffectCloud) return true;
+        if (direct instanceof AbstractThrownPotion || direct instanceof AreaEffectCloud) return true;
         if (type == GIDDY.get() || type == KEEPER.get()) return source.is(DamageTypes.FALLING_ANVIL);
         if (source.is(DamageTypes.WITHER) || source.is(DamageTypes.WITHER_SKULL)) return true;
         return type == SHELL.get() && (direct instanceof Player || direct instanceof AbstractArrow
@@ -96,24 +98,24 @@ final class Inhabitants {
     }
 
     static Item item(String name) {
-        return net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(Catalog.NS, name));
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath(Catalog.NS, name));
     }
 
     static Item egg(String name) {
         return switch (name) {
-            case "reinforced_blaze_spawn_egg" -> new DeferredSpawnEggItem(REINFORCED, 0x3D3E4B, 0xFFD528, new Item.Properties());
-            case "incomplete_wither_spawn_egg" -> new DeferredSpawnEggItem(WITHER, 0x1F1F1F, 0x657A7A, new Item.Properties());
-            case "giddy_blaze_spawn_egg" -> new DeferredSpawnEggItem(GIDDY, 0x291519, 0x671E05, new Item.Properties());
-            case "propulk_spawn_egg" -> new DeferredSpawnEggItem(PROPULK, 0x976597, 0x775277, new Item.Properties());
-            case "awful_ghast_spawn_egg" -> new DeferredSpawnEggItem(GHAST, 0xF7F3F3, 0xD0C3C3, new Item.Properties());
-            case "nether_keeper_spawn_egg" -> new DeferredSpawnEggItem(KEEPER, 0x291519, 0x902906, new Item.Properties());
-            case "shelterer_spawn_egg" -> new DeferredSpawnEggItem(SHELL, 0xD17BD1, 0xD17BD1, new Item.Properties());
+            case "reinforced_blaze_spawn_egg" -> new SpawnEggItem(Content.props(name).spawnEgg(REINFORCED.get()));
+            case "incomplete_wither_spawn_egg" -> new SpawnEggItem(Content.props(name).spawnEgg(WITHER.get()));
+            case "giddy_blaze_spawn_egg" -> new SpawnEggItem(Content.props(name).spawnEgg(GIDDY.get()));
+            case "propulk_spawn_egg" -> new SpawnEggItem(Content.props(name).spawnEgg(PROPULK.get()));
+            case "awful_ghast_spawn_egg" -> new SpawnEggItem(Content.props(name).spawnEgg(GHAST.get()));
+            case "nether_keeper_spawn_egg" -> new SpawnEggItem(Content.props(name).spawnEgg(KEEPER.get()));
+            case "shelterer_spawn_egg" -> new SpawnEggItem(Content.props(name).spawnEgg(SHELL.get()));
             default -> throw new IllegalArgumentException(name);
         };
     }
 
     static void configure(Mob mob, Settings.Stats stats) {
-        if (!(mob.level() instanceof ServerLevel) || mob.getPersistentData().getBoolean("StalwartStatsApplied")) return;
+        if (!(mob.level() instanceof ServerLevel) || mob.getPersistentData().getBooleanOr("StalwartStatsApplied", false)) return;
         var health = mob.getAttribute(Attributes.MAX_HEALTH);
         var attack = mob.getAttribute(Attributes.ATTACK_DAMAGE);
         if (health == null || attack == null) return;

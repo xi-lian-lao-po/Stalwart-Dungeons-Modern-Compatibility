@@ -7,7 +7,7 @@ import net.minecraft.world.effect.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableItemProjectile;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -23,7 +23,7 @@ final class Shot extends ThrowableItemProjectile {
     @Override protected double getDefaultGravity() { return round() ? 0.04 : 0; }
     @Override public void tick() {
         super.tick();
-        if (!level().isClientSide && tickCount > 200) discard();
+        if (!level().isClientSide() && tickCount > 200) discard();
     }
 
     static void launch(Mob mob, LivingEntity target, boolean levitation, float scale) {
@@ -44,7 +44,7 @@ final class Shot extends ThrowableItemProjectile {
         super.onHit(hit);
         if (!(level() instanceof ServerLevel server) || isRemoved()) return;
         var pos = hit.getLocation();
-        boolean gun = getPersistentData().getBoolean("Gun");
+        boolean gun = getPersistentData().getBooleanOr("Gun", false);
         if (round()) {
             server.explode(this, pos.x, pos.y, pos.z, 4, Settings.TNT.get() ? Level.ExplosionInteraction.TNT : Level.ExplosionInteraction.NONE);
         } else if (hit instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof LivingEntity target) {
@@ -54,7 +54,7 @@ final class Shot extends ThrowableItemProjectile {
                 return;
             }
             if (owner == null || !owner.isAlliedTo(target)) {
-                if (levitating()) target.hurt(damageSources().mobProjectile(this, owner), getPersistentData().getFloat("Power"));
+                if (levitating()) target.hurt(damageSources().mobProjectile(this, owner), getPersistentData().getFloatOr("Power", 0));
                 if (levitating()) target.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 200, 1));
                 else {
                     target.igniteForSeconds(5);
@@ -81,6 +81,6 @@ final class Shot extends ThrowableItemProjectile {
     }
 
     private static void disable(Player player) {
-        for (var stack : player.getHandSlots()) if (!stack.isEmpty()) player.getCooldowns().addCooldown(stack.getItem(), 150);
+        for (var stack : java.util.List.of(player.getMainHandItem(), player.getOffhandItem())) if (!stack.isEmpty()) player.getCooldowns().addCooldown(stack, 150);
     }
 }

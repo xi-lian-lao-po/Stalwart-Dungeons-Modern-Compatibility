@@ -4,48 +4,58 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.Map;
 import java.util.HashMap;
 import com.mojang.math.Axis;
-import net.minecraft.client.model.HierarchicalModel;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.Model;
+import net.minecraft.client.renderer.entity.state.*;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.resources.model.EquipmentClientInfo;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.RenderPipelines;
+import com.mojang.blaze3d.pipeline.BlendFunction;
+import com.mojang.blaze3d.pipeline.ColorTargetState;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.*;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.entity.*;
 import net.minecraft.client.renderer.entity.layers.EyesLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
 final class CreatureViews {
-    private static ResourceLocation skin(String name) {
-        return ResourceLocation.fromNamespaceAndPath(Catalog.NS, "textures/" + name + ".png");
+    // 旧版眼睛层使用加法混合。新版默认按透明度混合会令庇护者护盾几乎不可见。
+    private static final RenderPipeline SHELL_GLOW = RenderPipelines.EYES.toBuilder()
+            .withLocation(Identifier.fromNamespaceAndPath(StalwartDungeonsModernCompat.MOD_ID, "pipeline/shelterer_glow"))
+            .withColorTargetState(new ColorTargetState(BlendFunction.ADDITIVE)).build();
+
+    private static Identifier skin(String name) {
+        return Identifier.fromNamespaceAndPath(Catalog.NS, "textures/" + name + ".png");
     }
 
     static void register(IEventBus bus, Map<String, LocalGeometry.Mesh> meshes) {
-        bus.addListener((net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) -> event.enqueueWork(() -> {
-            for (String id : Catalog.GEAR) if (id.endsWith("_shield"))
-                net.minecraft.client.renderer.item.ItemProperties.register(Inhabitants.item(id), ResourceLocation.withDefaultNamespace("blocking"),
-                        (stack, level, player, seed) -> player != null && player.isUsingItem() && player.getUseItem() == stack ? 1 : 0);
-        }));
+        bus.addListener((RegisterRenderPipelinesEvent event) -> event.registerPipeline(SHELL_GLOW));
         bus.addListener((net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent event) -> {
             event.registerSpriteSet(Ailments.ANCIENT_FLAME.get(), net.minecraft.client.particle.FlameParticle.Provider::new);
-            event.registerSpriteSet(Ailments.SPORE_DUST.get(), sprites -> (type, level, x, y, z, dx, dy, dz) ->
+            event.registerSpriteSet(Ailments.SPORE_DUST.get(), sprites -> (type, level, x, y, z, dx, dy, dz, random) ->
                     new SporeDust(level, x, y, z, dx, dy, dz, sprites));
         });
         bus.addListener((RegisterClientExtensionsEvent event) -> {
             for (String name : java.util.List.of("tungsten_helmet", "warted_tungsten_helmet", "chorundum_armor_helmet")) {
-                var helmet = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(Catalog.NS, name));
-                event.registerItem(new Helmet(meshes.get(name.startsWith("chorundum") ? "chorundum_helmet" : "tungsten_helmet")), helmet);
+                var helmet = BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath(Catalog.NS, name));
+                event.registerItem(new Helmet(name, meshes.get(name.startsWith("chorundum") ? "chorundum_helmet" : "tungsten_helmet")), helmet);
             }
         });
         bus.addListener((net.neoforged.neoforge.client.event.RegisterMenuScreensEvent event) ->
@@ -54,10 +64,10 @@ final class CreatureViews {
             Inhabitants.OTHER_SHOTS.values().forEach(type -> event.registerEntityRenderer(type.get(), ThrownItemRenderer::new));
             event.registerEntityRenderer(Inhabitants.CLOUD.get(), NoopRenderer::new);
             event.registerEntityRenderer(Inhabitants.BOTTLE.get(), ThrownItemRenderer::new);
-            event.registerEntityRenderer(Inhabitants.ROUND.get(), ctx -> new Cannonball(ctx, meshes.get("tnt_pr")));
+            event.registerEntityRenderer(Inhabitants.ROUND.get(), ctx -> new Mechanical<>(ctx, "tnt_pr", meshes.get("tnt_pr")));
             event.registerEntityRenderer(Inhabitants.LEVITATION.get(), ThrownItemRenderer::new);
             event.registerEntityRenderer(Inhabitants.FLAME.get(), ThrownItemRenderer::new);
-            event.registerEntityRenderer(Inhabitants.CANNON.get(), ctx -> new Turret(ctx, meshes.get("shulker_cannon")));
+            event.registerEntityRenderer(Inhabitants.CANNON.get(), ctx -> new Mechanical<>(ctx, "shulker_cannon", meshes.get("shulker_cannon")));
             event.registerEntityRenderer(Inhabitants.GIDDY.get(), ctx -> new View<>(ctx, "entities/giddy_blaze", meshes.get("giddyblaze"), null));
             event.registerEntityRenderer(Inhabitants.WITHER.get(), ctx -> new View<>(ctx, "entities/incomplete_wither", meshes.get("incompletewither"), null));
             event.registerEntityRenderer(Inhabitants.COCOON.get(), ctx -> new View<>(ctx, "entities/nether_wart_cocoon", meshes.get("netherwartcocoon"), null));
@@ -70,11 +80,11 @@ final class CreatureViews {
         });
     }
 
-    private static final class SporeDust extends net.minecraft.client.particle.TextureSheetParticle {
+    private static final class SporeDust extends net.minecraft.client.particle.SingleQuadParticle {
         private final net.minecraft.client.particle.SpriteSet frames;
         SporeDust(net.minecraft.client.multiplayer.ClientLevel level, double x, double y, double z,
                 double dx, double dy, double dz, net.minecraft.client.particle.SpriteSet sprites) {
-            super(level, x, y, z);
+            super(level, x, y, z, sprites.get(0, 1));
             frames = sprites;
             xd = dx;
             yd = dy + 0.012;
@@ -87,53 +97,68 @@ final class CreatureViews {
             super.tick();
             setSpriteFromAge(frames);
         }
-        @Override public net.minecraft.client.particle.ParticleRenderType getRenderType() {
-            return net.minecraft.client.particle.ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
-        }
+        @Override protected Layer getLayer() { return Layer.TRANSLUCENT; }
     }
 
     private static final class Helmet implements IClientItemExtensions {
-        private final HumanoidModel<LivingEntity> model;
-        Helmet(LocalGeometry.Mesh data) {
+        private final HumanoidModel<HumanoidRenderState> model;
+        private final Identifier texture;
+        Helmet(String name, LocalGeometry.Mesh data) {
             var mesh = HumanoidModel.createMesh(CubeDeformation.NONE, 0);
-            mesh.getRoot().addOrReplaceChild("hat", CubeListBuilder.create(), PartPose.ZERO);
+            mesh.getRoot().getChild("head").addOrReplaceChild("hat", CubeListBuilder.create(), PartPose.ZERO);
             model = new HumanoidModel<>(bake(mesh, data));
+            texture = skin("entities/" + name.replace("_armor", "") + "_texture");
         }
-        @Override public HumanoidModel<?> getHumanoidArmorModel(LivingEntity wearer, ItemStack stack,
-                EquipmentSlot slot, HumanoidModel<?> original) {
-            return slot == EquipmentSlot.HEAD ? model : original;
+        @Override public Model getHumanoidArmorModel(ItemStack stack, EquipmentClientInfo.LayerType type, Model original) {
+            return model;
+        }
+        @Override public Identifier getArmorTexture(ItemStack stack, EquipmentClientInfo.LayerType type,
+                EquipmentClientInfo.Layer layer, Identifier original) {
+            return texture;
         }
     }
 
-    private static final class View<T extends Mob> extends MobRenderer<T, Body<T>> {
-        private final ResourceLocation texture;
+    private static final class BodyState extends LivingEntityRenderState {
+        float attackTime;
+    }
+
+    private static final class View<T extends Mob> extends MobRenderer<T, BodyState, Body> {
+        private final Identifier texture;
 
         View(EntityRendererProvider.Context ctx, String name, LocalGeometry.Mesh mesh, String glow) {
-            super(ctx, new Body<>(bake(new MeshDefinition(), mesh)), name.endsWith("propulk") ? 0.3F : 0.5F);
+            super(ctx, new Body(bake(new MeshDefinition(), mesh)), name.endsWith("propulk") ? 0.3F : 0.5F);
             texture = skin(name);
             if (glow != null) {
-                var light = RenderType.eyes(skin(glow));
-                addLayer(new EyesLayer<T, Body<T>>(this) {
+                var light = RenderType.create("stalwart_shelterer_glow", RenderSetup.builder(SHELL_GLOW)
+                        .withTexture("Sampler0", skin(glow)).sortOnUpload().createRenderSetup());
+                addLayer(new EyesLayer<BodyState, Body>(this) {
                     @Override public RenderType renderType() { return light; }
                 });
             }
         }
-        @Override public ResourceLocation getTextureLocation(T entity) { return texture; }
-        @Override protected void scale(T entity, PoseStack stack, float tick) {
-            if (entity.isBaby()) stack.scale(0.5F, 0.5F, 0.5F);
+        @Override public BodyState createRenderState() { return new BodyState(); }
+        @Override public void extractRenderState(T mob, BodyState state, float tick) {
+            super.extractRenderState(mob, state, tick);
+            state.attackTime = mob.getAttackAnim(tick);
+        }
+        @Override public Identifier getTextureLocation(BodyState state) { return texture; }
+        @Override protected void scale(BodyState state, PoseStack stack) {
+            if (state.isBaby) stack.scale(0.5F, 0.5F, 0.5F);
         }
     }
 
-    private static final class Body<T extends Mob> extends HierarchicalModel<T> {
-        private final ModelPart parts;
-        Body(ModelPart parts) { this.parts = parts; }
-        @Override public ModelPart root() { return parts; }
-        @Override public void setupAnim(T mob, float walk, float strength, float age, float yaw, float pitch) {
+    private static final class Body extends EntityModel<BodyState> {
+        Body(ModelPart parts) { super(parts); }
+        @Override public void setupAnim(BodyState mob) {
+            super.setupAnim(mob);
+            ModelPart parts = root();
+            float walk = mob.walkAnimationPos, strength = mob.walkAnimationSpeed, age = mob.ageInTicks;
+            float yaw = mob.yRot, pitch = mob.xRot, attackTime = mob.attackTime;
             String face = parts.hasChild("head") ? "head" : parts.hasChild("Ghast") ? "Ghast" : "bone";
-            if (parts.hasChild(face) && mob.getType() != Inhabitants.EXPOSED.get()) {
+            if (parts.hasChild(face) && mob.entityType != Inhabitants.EXPOSED.get()) {
                 var pivot = parts.getChild(face);
-                pivot.yRot = pivot.getInitialPose().yRot + yaw * Mth.DEG_TO_RAD;
-                pivot.xRot = pivot.getInitialPose().xRot + pitch * Mth.DEG_TO_RAD;
+                pivot.yRot = pivot.getInitialPose().yRot() + yaw * Mth.DEG_TO_RAD;
+                pivot.xRot = pivot.getInitialPose().xRot() + pitch * Mth.DEG_TO_RAD;
             }
             if (parts.hasChild("shield")) parts.getChild("shield").yRot = age * 0.05F;
             float stride = Mth.cos(walk * 0.6662F) * strength;
@@ -146,9 +171,9 @@ final class CreatureViews {
             animate("rightArm", stride - attackTime * 1.4F);
         }
         private void animate(String part, float delta) {
-            if (!parts.hasChild(part)) return;
-            var limb = parts.getChild(part);
-            limb.xRot = limb.getInitialPose().xRot + delta;
+            if (!root().hasChild(part)) return;
+            var limb = root().getChild(part);
+            limb.xRot = limb.getInitialPose().xRot() + delta;
         }
     }
 
@@ -167,50 +192,53 @@ final class CreatureViews {
         return LayerDefinition.create(mesh, data.width(), data.height()).bakeRoot();
     }
 
-    private static final class Cannonball extends EntityRenderer<Shot> {
-        private final ResourceLocation texture = skin("entities/tnt_pr");
-        private final ModelPart tnt;
-        Cannonball(EntityRendererProvider.Context ctx, LocalGeometry.Mesh data) {
-            super(ctx);
-            tnt = bake(new MeshDefinition(), data);
-        }
-        @Override public ResourceLocation getTextureLocation(Shot shot) { return texture; }
-        @Override public void render(Shot shot, float yaw, float tick, PoseStack poses, MultiBufferSource buffers, int light) {
-            poses.pushPose();
-            // 炮弹网格中心在局部坐标的第 30 单位，先移至飞行轴再按实体角度旋转。
-            poses.translate(0, shot.getBbHeight() / 2, 0);
-            poses.mulPose(Axis.YP.rotationDegrees(180-yaw));
-            poses.mulPose(Axis.XP.rotationDegrees(Mth.lerp(tick, shot.xRotO, shot.getXRot())));
-            poses.scale(-1, -1, 1);
-            poses.translate(0, -30.0 / 16, 0);
-            tnt.render(poses, buffers.getBuffer(RenderType.entityCutoutNoCull(texture)), light, OverlayTexture.NO_OVERLAY);
-            poses.popPose();
-            super.render(shot, yaw, tick, poses, buffers, light);
+    private static final class ArtState extends EntityRenderState {
+        float yaw, pitch, wheel;
+    }
+
+    private static final class ArtModel extends EntityModel<ArtState> {
+        ArtModel(ModelPart root) { super(root); }
+        @Override public void setupAnim(ArtState state) {
+            super.setupAnim(state);
+            if (state.entityType == Inhabitants.CANNON.get()) {
+                var barrel = root().getChild("chest").getChild("cannon");
+                barrel.xRot += state.pitch * Mth.DEG_TO_RAD;
+                root().getChild("wheels").xRot = state.wheel;
+                root().getChild("wheels2").xRot = state.wheel;
+            }
         }
     }
 
-    private static final class Turret extends EntityRenderer<Artillery> {
-        private final ModelPart base;
-        private final ResourceLocation texture = skin("entities/shulker_cannon");
-        Turret(EntityRendererProvider.Context ctx, LocalGeometry.Mesh data) {
+    private static final class Mechanical<T extends Entity> extends EntityRenderer<T, ArtState> {
+        private final Identifier texture;
+        private final ArtModel model;
+
+        Mechanical(EntityRendererProvider.Context ctx, String name, LocalGeometry.Mesh data) {
             super(ctx);
-            base = bake(new MeshDefinition(), data);
-            shadowRadius = 0.5F;
+            texture = skin("entities/" + name);
+            model = new ArtModel(bake(new MeshDefinition(), data));
+            if (name.equals("shulker_cannon")) shadowRadius = 0.5F;
         }
-        @Override public ResourceLocation getTextureLocation(Artillery entity) { return texture; }
-        @Override public void render(Artillery cannon, float yaw, float tick, PoseStack poses, MultiBufferSource buffers, int light) {
+        @Override public ArtState createRenderState() { return new ArtState(); }
+        @Override public void extractRenderState(T entity, ArtState state, float tick) {
+            super.extractRenderState(entity, state, tick);
+            state.yaw = entity.getYRot(tick);
+            state.pitch = entity.getXRot(tick);
+            if (entity instanceof Artillery cannon) state.wheel = cannon.wheelRotation(tick);
+        }
+        @Override public void submit(ArtState state, PoseStack poses, SubmitNodeCollector collector, CameraRenderState camera) {
+            boolean shot = state.entityType == Inhabitants.ROUND.get();
             poses.pushPose();
-            poses.translate(0, 1.5, 0);
-            poses.mulPose(Axis.YP.rotationDegrees(180-yaw));
-            poses.scale(-1,-1,1);
-            var barrel = base.getChild("chest").getChild("cannon");
-            barrel.xRot = barrel.getInitialPose().xRot + cannon.getXRot()*Mth.DEG_TO_RAD;
-            float wheel = cannon.wheelRotation(tick);
-            base.getChild("wheels").xRot = wheel;
-            base.getChild("wheels2").xRot = wheel;
-            base.render(poses, buffers.getBuffer(RenderType.entityCutoutNoCull(texture)), light, OverlayTexture.NO_OVERLAY);
+            poses.translate(0, shot ? state.boundingBoxHeight / 2 : 1.5, 0);
+            poses.mulPose(Axis.YP.rotationDegrees(180 - state.yaw));
+            if (shot) poses.mulPose(Axis.XP.rotationDegrees(state.pitch));
+            poses.scale(-1, -1, 1);
+            // 炮弹网格中心位于局部坐标第 30 单位。
+            if (shot) poses.translate(0, -30.0 / 16, 0);
+            collector.order(0).submitModel(model, state, poses, texture, state.lightCoords,
+                    OverlayTexture.NO_OVERLAY, state.outlineColor, null);
             poses.popPose();
-            super.render(cannon, yaw, tick, poses, buffers, light);
+            super.submit(state, poses, collector, camera);
         }
     }
 }

@@ -10,7 +10,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -33,16 +33,16 @@ final class Traps {
     static Block create(String id, Properties p) {
         return switch (id) {
             case "transient_block_close" -> new Gate(p.lightLevel(s -> 2), false);
-            case "transient_block_open" -> new Gate(p.lightLevel(s -> 2).noCollission().noOcclusion(), true);
+            case "transient_block_open" -> new Gate(p.lightLevel(s -> 2).noCollision().noOcclusion(), true);
             case "soul_magma_bricks" -> new Block(p.mapColor(MapColor.TERRACOTTA_CYAN).lightLevel(s -> 1)) {
                 @Override public void stepOn(Level level, BlockPos pos, BlockState state, Entity target) {
-                    if (!level.isClientSide && !target.isSteppingCarefully() && !target.fireImmune())
+                    if (!level.isClientSide() && !target.isSteppingCarefully() && !target.fireImmune())
                         target.hurt(level.damageSources().hotFloor(), 1);
                 }
             };
             case "igniter" -> new Block(p) {
                 @Override public void stepOn(Level level, BlockPos pos, BlockState state, Entity target) {
-                    if (level.isClientSide || target.fireImmune()) return;
+                    if (level.isClientSide() || target.fireImmune()) return;
                     target.igniteForSeconds(4);
                     if (target instanceof LivingEntity living)
                         living.addEffect(new MobEffectInstance(Ailments.BURNING, 600));
@@ -53,15 +53,15 @@ final class Traps {
                 }
             };
             case "obsidian_striker" -> new Block(p.mapColor(MapColor.COLOR_BLACK).strength(50, 80000)) {
-                @Override protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                @Override protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                         Player player, InteractionHand hand, BlockHitResult hit) {
-                    if (!stack.is(Items.TNT)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-                    if (!level.isClientSide && !player.getCooldowns().isOnCooldown(Items.TNT)) {
-                        player.getCooldowns().addCooldown(Items.TNT, 20);
+                    if (!stack.is(Items.TNT)) return InteractionResult.TRY_WITH_EMPTY_HAND;
+                    if (!level.isClientSide() && !player.getCooldowns().isOnCooldown(stack)) {
+                        player.getCooldowns().addCooldown(Items.TNT.getDefaultInstance(), 20);
                         stack.consume(1, player);
                         level.explode(null, pos.getX()+0.5, pos.getY()+9, pos.getZ()+0.5, 2.5F, Level.ExplosionInteraction.NONE);
                     }
-                    return ItemInteractionResult.sidedSuccess(level.isClientSide);
+                    return InteractionResult.SUCCESS;
                 }
             };
             case "shruster" -> new Block(p.strength(2, 40).noOcclusion()) {
@@ -69,13 +69,13 @@ final class Traps {
                 @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
                     return PAD;
                 }
-                @Override protected void entityInside(BlockState state, Level level, BlockPos pos, Entity target) {
+                @Override protected void entityInside(BlockState state, Level level, BlockPos pos, Entity target, net.minecraft.world.entity.InsideBlockEffectApplier effects, boolean precise) {
                     stepOn(level, pos, state, target);
                 }
                 @Override public void stepOn(Level level, BlockPos pos, BlockState state, Entity target) {
                     if (target.isSteppingCarefully() || target.getDeltaMovement().y > 0.1) return;
                     target.setDeltaMovement(0, 2, 0);
-                    if (!level.isClientSide && target instanceof LivingEntity living)
+                    if (!level.isClientSide() && target instanceof LivingEntity living)
                         living.addEffect(new MobEffectInstance(net.minecraft.world.effect.MobEffects.LEVITATION, 30, 1));
                     target.hurtMarked = true;
                 }
@@ -137,14 +137,14 @@ final class Traps {
         }
 
         @Override protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean moving) {
-            if (level.isClientSide || oldState.is(this)) return;
+            if (level.isClientSide() || oldState.is(this)) return;
             if (open) level.scheduleTick(pos, this, 60);
             else if (!oldState.is(Content.block("transient_block_open")) && (adjacent(level, pos) || level.hasNeighborSignal(pos)))
                 level.scheduleTick(pos, this, 10);
         }
 
-        @Override protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighbor, BlockPos from, boolean moving) {
-            if (!level.isClientSide && !open && (level.hasNeighborSignal(pos) || level.getBlockState(from).is(Content.block("transient_block_open"))))
+        @Override protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighbor, net.minecraft.world.level.redstone.Orientation from, boolean moving) {
+            if (!level.isClientSide() && !open && (level.hasNeighborSignal(pos) || adjacent(level, pos)))
                 level.scheduleTick(pos, this, 10);
         }
 
@@ -154,7 +154,7 @@ final class Traps {
                 flip(server, pos);
                 server.playSound(null, pos, SoundEvents.ENDERMAN_TELEPORT, SoundSource.BLOCKS, 1, 2);
             }
-            return InteractionResult.sidedSuccess(level.isClientSide);
+            return InteractionResult.SUCCESS;
         }
 
         @Override protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {

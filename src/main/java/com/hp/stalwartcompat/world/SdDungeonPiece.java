@@ -7,7 +7,7 @@ import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.Mirror;
@@ -29,7 +29,7 @@ public final class SdDungeonPiece extends TemplateStructurePiece {
 
     public SdDungeonPiece(
             StructureTemplateManager templateManager,
-            ResourceLocation templateId,
+            Identifier templateId,
             BlockPos templatePosition,
             Rotation rotation
     ) {
@@ -49,7 +49,7 @@ public final class SdDungeonPiece extends TemplateStructurePiece {
                 SdWorldgenRegistry.DUNGEON_PIECE.get(),
                 tag,
                 templateManager,
-                id -> makeSettings(parseRotation(tag.getString(TAG_ROTATION)))
+                id -> makeSettings(parseRotation(tag.getStringOr(TAG_ROTATION, "NONE")))
         );
     }
 
@@ -90,9 +90,9 @@ public final class SdDungeonPiece extends TemplateStructurePiece {
     }
 
     @Override
-    protected ResourceLocation makeTemplateLocation() {
-        ResourceLocation parsed = ResourceLocation.tryParse(this.templateName);
-        return parsed != null ? parsed : ResourceLocation.fromNamespaceAndPath("stalwart_dungeons", this.templateName);
+    protected Identifier makeTemplateLocation() {
+        Identifier parsed = Identifier.tryParse(this.templateName);
+        return parsed != null ? parsed : Identifier.fromNamespaceAndPath("stalwart_dungeons", this.templateName);
     }
 
     @Override

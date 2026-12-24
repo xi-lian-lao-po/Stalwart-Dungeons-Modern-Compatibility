@@ -4,7 +4,7 @@ import com.hp.stalwartcompat.Settings;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.NoiseColumn;
@@ -32,14 +32,14 @@ public final class SdDungeonStructure extends Structure {
 
     public static final com.mojang.serialization.MapCodec<SdDungeonStructure> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             settingsCodec(instance),
-            ResourceLocation.CODEC.fieldOf("template").forGetter(s -> s.template),
+            Identifier.CODEC.fieldOf("template").forGetter(s -> s.template),
             Codec.STRING.fieldOf("placement_mode").forGetter(s -> s.placementMode),
             Codec.INT.optionalFieldOf("y_offset", 0).forGetter(s -> s.yOffset),
             Codec.INT.optionalFieldOf("min_distance_from_origin", 0).forGetter(s -> s.minDistanceFromOrigin),
             Codec.BOOL.optionalFieldOf("allow_rotation", true).forGetter(s -> s.allowRotation)
     ).apply(instance, SdDungeonStructure::new));
 
-    private final ResourceLocation template;
+    private final Identifier template;
     private final String placementMode;
     private final int yOffset;
     private final int minDistanceFromOrigin;
@@ -47,7 +47,7 @@ public final class SdDungeonStructure extends Structure {
 
     public SdDungeonStructure(
             StructureSettings settings,
-            ResourceLocation template,
+            Identifier template,
             String placementMode,
             int yOffset,
             int minDistanceFromOrigin,
@@ -94,15 +94,15 @@ public final class SdDungeonStructure extends Structure {
                 return Optional.empty();
             }
             floorY = surfaceY;
-            int minAllowedY = Math.max(context.heightAccessor().getMinBuildHeight() + 8, 20);
-            int maxAllowedY = Math.max(minAllowedY, context.heightAccessor().getMaxBuildHeight() - sizeY - 4);
+            int minAllowedY = Math.max(context.heightAccessor().getMinY() + 8, 20);
+            int maxAllowedY = Math.max(minAllowedY, (context.heightAccessor().getMaxY() + 1) - sizeY - 4);
             baseY = Mth.clamp(floorY + this.yOffset, minAllowedY, maxAllowedY);
         } else {
             floorY = findSafeNetherFloorY(context, centerX, centerZ, sizeY);
             if (floorY < 0) {
                 return Optional.empty();
             }
-            int minAllowedY = Math.max(context.heightAccessor().getMinBuildHeight() + 10, 10);
+            int minAllowedY = Math.max(context.heightAccessor().getMinY() + 10, 10);
             int maxAllowedY = Math.max(minAllowedY, 120 - sizeY);
             baseY = Mth.clamp(floorY + this.yOffset, minAllowedY, maxAllowedY);
         }
@@ -125,7 +125,7 @@ public final class SdDungeonStructure extends Structure {
      */
     private int findSafeNetherFloorY(GenerationContext context, int x, int z, int sizeY) {
         LevelHeightAccessor heightAccessor = context.heightAccessor();
-        int minBaseY = Math.max(heightAccessor.getMinBuildHeight() + 10, 12);
+        int minBaseY = Math.max(heightAccessor.getMinY() + 10, 12);
         int maxBaseY = Math.max(minBaseY, 120 - sizeY);
 
         int minFloorY = Math.max(Settings.MIN_Y.get(), minBaseY - this.yOffset);
