@@ -23,5 +23,12 @@ versionRange="${minecraft_version_range}"
 ordering="NONE"
 side="BOTH"
 
+[[dependencies.${mod_id}]]
+modId="hpslib"
+type="required"
+versionRange="[1.11.1,)"
+ordering="AFTER"
+side="BOTH"
+
 [[mixins]]
 config="stalwart_dungeons_modern_compat.mixins.json"

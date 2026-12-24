@@ -4,5 +4,5 @@
   "package": "com.hp.stalwartcompat.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": ["WartedUpgradeMixin"],
-  "client": ["ClientWarningsMixin", "CocoonPickMixin"]
+  "client": ["CocoonPickMixin"]
 }
